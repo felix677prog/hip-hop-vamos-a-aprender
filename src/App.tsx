@@ -18,6 +18,12 @@ import {
 } from './services/firestoreService';
 import { fetchMascotBrief } from './services/aiService';
 import {
+  showTrayNotification,
+  subscribeDeviceToWebPush,
+  syncScheduledRemindersToServer,
+  unsubscribeDeviceFromWebPush,
+} from './services/pushService';
+import {
   bucketAssignments,
   computeDueSoonAlerts,
   findNewAssignmentIds,
@@ -85,7 +91,12 @@ function HipHopStudyApp() {
   const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<NavTab>('inicio');
+  const [activeTab, setActiveTab] = useState<NavTab>(() => {
+    if (typeof window === 'undefined') return 'inicio';
+    const tabParam = new URLSearchParams(window.location.search).get('tab');
+    const valid: NavTab[] = ['inicio', 'tareas', 'escaner', 'equipos', 'alertas', 'personalizar'];
+    return tabParam && valid.includes(tabParam as NavTab) ? (tabParam as NavTab) : 'inicio';
+  });
   const [courses, setCourses] = useState<ClassroomCourse[]>([]);
   const [assignments, setAssignments] = useState<ClassroomAssignment[]>([]);
   const [announcements, setAnnouncements] = useState<ClassroomAnnouncement[]>([]);
@@ -148,11 +159,13 @@ function HipHopStudyApp() {
           setNewTaskIds(detectedNew);
           if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
             const firstNew = result.assignments.find((a) => a.assignmentKey === detectedNew[0]);
-            new Notification('¡Nueva tarea en Classroom!', {
-              body: firstNew
+            void showTrayNotification(
+              '¡Nueva tarea en Classroom!',
+              firstNew
                 ? `${firstNew.courseName}: ${firstNew.title}`
                 : `Se detectaron ${detectedNew.length} tareas nuevas.`,
-            });
+              { tag: `new-task-${detectedNew[0]}`, url: '/?tab=tareas' }
+            );
           }
         }
 
@@ -205,6 +218,9 @@ function HipHopStudyApp() {
       setReminders(loadedReminders);
       if (profileSettings.lastSyncAtIso) {
         setLastSyncedAtIso((prev) => prev || profileSettings.lastSyncAtIso);
+      }
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+        void subscribeDeviceToWebPush().then(() => syncScheduledRemindersToServer(loadedReminders));
       }
       await refreshTeams(signedInUser.uid).catch(() => {});
     },
@@ -336,6 +352,7 @@ function HipHopStudyApp() {
 
   const handleLogout = async () => {
     const uidToClear = user?.uid;
+    await unsubscribeDeviceFromWebPush();
     await logout();
     clearClassroomCache(uidToClear);
     knownIdsRef.current = [];

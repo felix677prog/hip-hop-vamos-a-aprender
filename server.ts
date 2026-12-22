@@ -4,6 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
+import { registerPushRoutes } from './server/pushRoutes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -183,6 +184,8 @@ function createApp() {
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true, hasGeminiKey: Boolean(process.env.GEMINI_API_KEY) });
   });
+
+  registerPushRoutes(app);
 
   app.post('/api/ai/analyze-assignment', async (req: Request, res: Response) => {
     try {
