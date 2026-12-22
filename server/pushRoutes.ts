@@ -5,28 +5,14 @@ import * as webpush from 'web-push';
 import type { Express, Request, Response } from 'express';
 import {
   computeSubscriptionId,
+  parsePushState,
   sanitizePushPayload,
   sanitizePushSubscription,
+  serializePushState,
   type PushNotificationPayload,
-  type PushSubscriptionData,
+  type StoredPushJob,
+  type StoredPushSubscription,
 } from '../src/utils/push.ts';
-
-interface StoredSubscription {
-  id: string;
-  uid: string;
-  subscription: PushSubscriptionData;
-  updatedAtMs: number;
-}
-
-interface ScheduledReminderJob {
-  id: string;
-  uid: string;
-  title: string;
-  body: string;
-  url: string;
-  triggerAtMs: number;
-  sent: boolean;
-}
 
 const MAX_SUBSCRIPTIONS_PER_USER = 8;
 const MAX_JOBS_PER_USER = 40;
@@ -85,11 +71,13 @@ export function registerPushRoutes(app: Express) {
   const vapidPrivateKey = (process.env.VAPID_PRIVATE_KEY || '').trim();
   const vapidSubject = (process.env.VAPID_SUBJECT || 'mailto:contacto@example.com').trim();
   const dispatchSecret = (process.env.PUSH_DISPATCH_SECRET || '').trim();
+  const statePath = (process.env.PUSH_STATE_PATH || '').trim();
 
-  const isConfigured = Boolean(vapidPublicKey && vapidPrivateKey);
-  if (isConfigured) {
+  let isConfigured = false;
+  if (vapidPublicKey && vapidPrivateKey) {
     try {
       webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+      isConfigured = true;
     } catch (err) {
       console.error('Invalid VAPID configuration:', err instanceof Error ? err.message : err);
     }
@@ -100,8 +88,67 @@ export function registerPushRoutes(app: Express) {
   }
 
   // Per-user device subscriptions and scheduled reminders
-  const subscriptionsByUser = new Map<string, Map<string, StoredSubscription>>();
-  const jobsByUser = new Map<string, Map<string, ScheduledReminderJob>>();
+  const subscriptionsByUser = new Map<string, Map<string, StoredPushSubscription>>();
+  const jobsByUser = new Map<string, Map<string, StoredPushJob>>();
+
+  function loadPersistedState() {
+    if (!statePath) return;
+    try {
+      if (!fs.existsSync(statePath)) return;
+      const raw = fs.readFileSync(statePath, 'utf8');
+      const restored = parsePushState(raw);
+      for (const sub of restored.subscriptions) {
+        let userSubs = subscriptionsByUser.get(sub.uid);
+        if (!userSubs) {
+          userSubs = new Map();
+          subscriptionsByUser.set(sub.uid, userSubs);
+        }
+        userSubs.set(sub.id, sub);
+      }
+      for (const job of restored.jobs) {
+        let userJobs = jobsByUser.get(job.uid);
+        if (!userJobs) {
+          userJobs = new Map();
+          jobsByUser.set(job.uid, userJobs);
+        }
+        userJobs.set(job.id, job);
+      }
+    } catch (err) {
+      console.error(
+        '[Web Push] Could not load persisted state:',
+        err instanceof Error ? err.message : err
+      );
+    }
+  }
+
+  function persistState() {
+    if (!statePath) return;
+    try {
+      const allSubs: StoredPushSubscription[] = [];
+      for (const userSubs of subscriptionsByUser.values()) {
+        for (const sub of userSubs.values()) allSubs.push(sub);
+      }
+      const allJobs: StoredPushJob[] = [];
+      for (const userJobs of jobsByUser.values()) {
+        for (const job of userJobs.values()) allJobs.push(job);
+      }
+      const dir = path.dirname(statePath);
+      fs.mkdirSync(dir, { recursive: true });
+      const tmpPath = `${statePath}.${process.pid}.tmp`;
+      fs.writeFileSync(tmpPath, serializePushState(allSubs, allJobs), {
+        encoding: 'utf8',
+        mode: 0o600,
+      });
+      fs.renameSync(tmpPath, statePath);
+    } catch (err) {
+      console.error(
+        '[Web Push] Could not persist state:',
+        err instanceof Error ? err.message : err
+      );
+    }
+  }
+
+  loadPersistedState();
 
   async function requireAuthUid(req: Request, res: Response): Promise<string | null> {
     const token = getBearerToken(req);
@@ -154,6 +201,10 @@ export function registerPushRoutes(app: Express) {
       }
     }
 
+    if (removed > 0) {
+      persistState();
+    }
+
     return { sent, removed, errors };
   }
 
@@ -161,6 +212,7 @@ export function registerPushRoutes(app: Express) {
     if (!isConfigured) return 0;
     const now = Date.now();
     let dispatchedCount = 0;
+    let stateDirty = false;
 
     for (const [uid, userJobs] of jobsByUser.entries()) {
       for (const job of userJobs.values()) {
@@ -178,8 +230,12 @@ export function registerPushRoutes(app: Express) {
             }
           }
           job.sent = true;
+          stateDirty = true;
         }
       }
+    }
+    if (stateDirty) {
+      persistState();
     }
     return dispatchedCount;
   }
@@ -195,6 +251,7 @@ export function registerPushRoutes(app: Express) {
     res.json({
       configured: isConfigured,
       publicKey: isConfigured ? vapidPublicKey : null,
+      persistent: Boolean(statePath),
     });
   });
 
@@ -226,6 +283,7 @@ export function registerPushRoutes(app: Express) {
       subscription: cleanSub,
       updatedAtMs: Date.now(),
     });
+    persistState();
 
     res.json({ ok: true, id: subId, configured: isConfigured });
   });
@@ -239,8 +297,10 @@ export function registerPushRoutes(app: Express) {
     if (userSubs && typeof endpoint === 'string' && endpoint.length > 0) {
       const subId = computeSubscriptionId(endpoint);
       userSubs.delete(subId);
-    } else if (userSubs) {
+      persistState();
+    } else if (userSubs && userSubs.size > 0) {
       userSubs.clear();
+      persistState();
     }
 
     res.json({ ok: true });
@@ -309,6 +369,7 @@ export function registerPushRoutes(app: Express) {
         userJobs.delete(existingId);
       }
     }
+    persistState();
 
     res.json({ ok: true, scheduled: userJobs.size, configured: isConfigured });
   });

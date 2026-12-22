@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import {
   computeSubscriptionId,
   isAllowedPushEndpoint,
+  parsePushState,
   sanitizeNotificationUrl,
   sanitizePushPayload,
   sanitizePushSubscription,
+  serializePushState,
   urlBase64ToUint8Array,
 } from './push';
 
@@ -80,3 +82,95 @@ test('sanitizePushPayload clamps text and produces stable subscription IDs', () 
   assert.equal(idA, idB);
   assert.match(idA, /^sub_[a-z0-9]+$/);
 });
+
+test('serializePushState and parsePushState round-trip valid records and prune stale/invalid data', () => {
+  const now = 1_700_000_000_000;
+  const sub = sanitizePushSubscription({
+    endpoint: 'https://fcm.googleapis.com/fcm/send/token-valid-99999',
+    expirationTime: null,
+    keys: {
+      p256dh: 'BM0EXAMPLEKEY1234567890ABCDEFGHIJ',
+      auth: 'AUTHKEY12345678',
+    },
+  });
+  assert.ok(sub);
+
+  const serialized = serializePushState(
+    [
+      { id: computeSubscriptionId(sub.endpoint), uid: 'user_1', subscription: sub, updatedAtMs: now },
+      {
+        id: 'bad',
+        uid: 'user_bad',
+        subscription: { endpoint: 'https://evil.example/push', keys: { p256dh: 'BM0EXAMPLEKEY1234567890ABCDEFGHIJ', auth: 'AUTHKEY12345678' } },
+        updatedAtMs: now,
+      },
+    ],
+    [
+      {
+        id: 'job_future',
+        uid: 'user_1',
+        title: 'Entrega de cálculo',
+        body: 'Subir PDF',
+        url: '/?tab=alertas',
+        triggerAtMs: now + 3_600_000,
+        sent: false,
+      },
+      {
+        id: 'job_stale',
+        uid: 'user_1',
+        title: 'Viejo',
+        body: 'Expirado',
+        url: '/?tab=alertas',
+        triggerAtMs: now - 48 * 3_600_000,
+        sent: false,
+      },
+    ],
+    now
+  );
+
+  const restored = parsePushState(serialized, now);
+  assert.equal(restored.subscriptions.length, 1);
+  assert.equal(restored.subscriptions[0].uid, 'user_1');
+  assert.equal(restored.jobs.length, 1);
+  assert.equal(restored.jobs[0].id, 'job_future');
+
+  // Corrupt JSON or wrong schema version safely returns empty collections
+  assert.deepEqual(parsePushState('{not-json', now), { subscriptions: [], jobs: [] });
+  assert.deepEqual(parsePushState('{"version":99}', now), { subscriptions: [], jobs: [] });
+});
+
+test('parsePushState re-sanitizes endpoints and deep-link URLs loaded from disk', () => {
+  const now = 1_700_000_000_000;
+  const tampered = JSON.stringify({
+    version: 1,
+    subscriptions: [
+      {
+        id: 'sub_evil',
+        uid: 'u1',
+        subscription: {
+          endpoint: 'https://169.254.169.254/latest/meta-data',
+          keys: { p256dh: 'BM0EXAMPLEKEY1234567890ABCDEFGHIJ', auth: 'AUTHKEY12345678' },
+        },
+        updatedAtMs: now,
+      },
+    ],
+    jobs: [
+      {
+        id: 'job bad!',
+        uid: 'u1',
+        title: 'Test',
+        body: 'Body',
+        url: 'https://phishing.example',
+        triggerAtMs: now + 60_000,
+        sent: false,
+      },
+    ],
+  });
+
+  const restored = parsePushState(tampered, now);
+  assert.equal(restored.subscriptions.length, 0);
+  assert.equal(restored.jobs.length, 1);
+  assert.equal(restored.jobs[0].id, 'job_bad_');
+  assert.equal(restored.jobs[0].url, '/?tab=alertas');
+});
+

@@ -133,3 +133,120 @@ export function computeSubscriptionId(endpoint: string): string {
   }
   return `sub_${(hash >>> 0).toString(36)}`;
 }
+
+export interface StoredPushSubscription {
+  id: string;
+  uid: string;
+  subscription: PushSubscriptionData;
+  updatedAtMs: number;
+}
+
+export interface StoredPushJob {
+  id: string;
+  uid: string;
+  title: string;
+  body: string;
+  url: string;
+  triggerAtMs: number;
+  sent: boolean;
+}
+
+export interface PersistedPushState {
+  version: 1;
+  subscriptions: StoredPushSubscription[];
+  jobs: StoredPushJob[];
+}
+
+const MAX_PERSISTED_SUBSCRIPTIONS = 200;
+const MAX_PERSISTED_JOBS = 400;
+const STALE_JOB_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export function serializePushState(
+  subscriptions: Iterable<StoredPushSubscription>,
+  jobs: Iterable<StoredPushJob>,
+  nowMs: number = Date.now()
+): string {
+  const validSubs = [...subscriptions]
+    .filter((s) => Boolean(s?.uid) && Boolean(sanitizePushSubscription(s.subscription)))
+    .sort((a, b) => b.updatedAtMs - a.updatedAtMs)
+    .slice(0, MAX_PERSISTED_SUBSCRIPTIONS);
+
+  const validJobs = [...jobs]
+    .filter(
+      (j) =>
+        Boolean(j?.id) &&
+        Boolean(j?.uid) &&
+        Number.isFinite(j.triggerAtMs) &&
+        nowMs - j.triggerAtMs <= STALE_JOB_WINDOW_MS
+    )
+    .sort((a, b) => a.triggerAtMs - b.triggerAtMs)
+    .slice(0, MAX_PERSISTED_JOBS);
+
+  const payload: PersistedPushState = {
+    version: 1,
+    subscriptions: validSubs,
+    jobs: validJobs,
+  };
+  return JSON.stringify(payload);
+}
+
+export function parsePushState(
+  raw: string,
+  nowMs: number = Date.now()
+): { subscriptions: StoredPushSubscription[]; jobs: StoredPushJob[] } {
+  try {
+    const parsed = JSON.parse(raw) as Partial<PersistedPushState>;
+    if (!parsed || parsed.version !== 1) {
+      return { subscriptions: [], jobs: [] };
+    }
+
+    const subscriptions: StoredPushSubscription[] = [];
+    if (Array.isArray(parsed.subscriptions)) {
+      for (const item of parsed.subscriptions.slice(0, MAX_PERSISTED_SUBSCRIPTIONS)) {
+        if (!item || typeof item !== 'object') continue;
+        const uid = typeof item.uid === 'string' ? item.uid.trim() : '';
+        const cleanSub = sanitizePushSubscription(item.subscription);
+        if (!uid || uid.length > 128 || !cleanSub) continue;
+        const id = computeSubscriptionId(cleanSub.endpoint);
+        const updatedAtMs =
+          typeof item.updatedAtMs === 'number' && Number.isFinite(item.updatedAtMs)
+            ? item.updatedAtMs
+            : nowMs;
+        subscriptions.push({ id, uid, subscription: cleanSub, updatedAtMs });
+      }
+    }
+
+    const jobs: StoredPushJob[] = [];
+    if (Array.isArray(parsed.jobs)) {
+      for (const item of parsed.jobs.slice(0, MAX_PERSISTED_JOBS)) {
+        if (!item || typeof item !== 'object') continue;
+        const uid = typeof item.uid === 'string' ? item.uid.trim() : '';
+        const rawId = typeof item.id === 'string' ? item.id.trim() : '';
+        const triggerAtMs = typeof item.triggerAtMs === 'number' ? item.triggerAtMs : NaN;
+        if (!uid || uid.length > 128 || !rawId || !Number.isFinite(triggerAtMs)) continue;
+        if (nowMs - triggerAtMs > STALE_JOB_WINDOW_MS) continue;
+        const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+        const cleanPayload = sanitizePushPayload({
+          title: item.title,
+          body: item.body,
+          tag: safeId,
+          url: item.url,
+        });
+        jobs.push({
+          id: safeId,
+          uid,
+          title: cleanPayload.title,
+          body: cleanPayload.body,
+          url: cleanPayload.url || '/?tab=alertas',
+          triggerAtMs,
+          sent: item.sent === true,
+        });
+      }
+    }
+
+    return { subscriptions, jobs };
+  } catch {
+    return { subscriptions: [], jobs: [] };
+  }
+}
+

@@ -74,6 +74,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
     swSupported: typeof navigator !== 'undefined' && 'serviceWorker' in navigator,
     pushSupported: typeof window !== 'undefined' && 'PushManager' in window,
     permission: isNotificationsSupported() ? Notification.permission : 'unsupported',
+    serverReachable: true,
     serverConfigured: false,
     subscribed: false,
   });
@@ -132,6 +133,13 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
         setNotice({
           kind: 'ok',
           text: 'Listo: tu Android ya está conectado para recibir alertas con la app cerrada.',
+        });
+      } else if (!subResult.serverReachable) {
+        setNotice({
+          kind: 'warn',
+          text:
+            subResult.error ||
+            'Avisos locales activados, pero el servidor aún está despertando o sin conexión.',
         });
       } else if (!subResult.serverConfigured) {
         setNotice({
@@ -216,7 +224,9 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
         if (!subResult.subscribed) {
           setNotice({
             kind: 'warn',
-            text: !subResult.serverConfigured
+            text: !subResult.serverReachable
+              ? subResult.error || 'El servidor está despertando o sin conexión. Intenta de nuevo en unos segundos.'
+              : !subResult.serverConfigured
               ? 'Para probar con la app cerrada primero agrega VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY en Render. Mientras tanto puedes usar «Probar ahora».'
               : subResult.error || 'No se pudo suscribir este dispositivo a Web Push.',
           });
@@ -320,6 +330,8 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
 
   const backgroundLabel = pushStatus.subscribed
     ? 'Conectado (app cerrada)'
+    : !pushStatus.serverReachable
+    ? 'Servidor despertando / sin conexión'
     : pushStatus.serverConfigured
     ? 'Listo para conectar'
     : 'Pendiente de claves en Render';

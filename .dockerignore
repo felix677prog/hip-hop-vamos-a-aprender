@@ -1,0 +1,15 @@
+node_modules
+dist
+dev-dist
+build
+coverage
+.git
+.gitignore
+.env
+.env.*
+*.log
+.DS_Store
+.aistudio
+.playwright-cli
+public/assets/aistudio
+data

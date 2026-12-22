@@ -11,3 +11,13 @@ services:
         value: production
       - key: GEMINI_API_KEY
         sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
+      - key: PUSH_DISPATCH_SECRET
+        sync: false
+      - key: PUSH_STATE_PATH
+        value: /tmp/push-state.json

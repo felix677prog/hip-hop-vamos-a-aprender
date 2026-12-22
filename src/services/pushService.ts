@@ -15,6 +15,7 @@ export interface PushStatus {
   swSupported: boolean;
   pushSupported: boolean;
   permission: NotificationPermission | 'unsupported';
+  serverReachable: boolean;
   serverConfigured: boolean;
   subscribed: boolean;
 }
@@ -94,19 +95,21 @@ export async function showTrayNotification(
 }
 
 export async function fetchPushServerKey(): Promise<{
+  reachable: boolean;
   configured: boolean;
   publicKey: string | null;
 }> {
   try {
     const res = await fetch('/api/push/public-key');
-    if (!res.ok) return { configured: false, publicKey: null };
+    if (!res.ok) return { reachable: false, configured: false, publicKey: null };
     const data = (await res.json()) as { configured?: boolean; publicKey?: string | null };
     return {
+      reachable: true,
       configured: Boolean(data.configured && data.publicKey),
       publicKey: data.publicKey || null,
     };
   } catch {
-    return { configured: false, publicKey: null };
+    return { reachable: false, configured: false, publicKey: null };
   }
 }
 
@@ -118,7 +121,7 @@ export async function getPushStatus(): Promise<PushStatus> {
     ? Notification.permission
     : 'unsupported';
 
-  const { configured } = await fetchPushServerKey();
+  const { reachable, configured } = await fetchPushServerKey();
   let subscribed = false;
 
   if (pushSupported && permission === 'granted') {
@@ -141,6 +144,7 @@ export async function getPushStatus(): Promise<PushStatus> {
     swSupported,
     pushSupported,
     permission,
+    serverReachable: reachable,
     serverConfigured: configured,
     subscribed,
   };
@@ -148,33 +152,45 @@ export async function getPushStatus(): Promise<PushStatus> {
 
 export async function subscribeDeviceToWebPush(): Promise<{
   subscribed: boolean;
+  serverReachable: boolean;
   serverConfigured: boolean;
   error?: string;
 }> {
   if (!isPushManagerSupported()) {
     return {
       subscribed: false,
+      serverReachable: true,
       serverConfigured: false,
       error: 'Tu navegador no soporta alertas en segundo plano (Web Push).',
     };
   }
 
-  const { configured, publicKey } = await fetchPushServerKey();
+  const { reachable, configured, publicKey } = await fetchPushServerKey();
+  if (!reachable) {
+    return {
+      subscribed: false,
+      serverReachable: false,
+      serverConfigured: false,
+      error: 'El servidor está despertando o sin conexión. Espera unos segundos y reintenta.',
+    };
+  }
   if (!configured || !publicKey) {
     return {
       subscribed: false,
+      serverReachable: true,
       serverConfigured: false,
     };
   }
 
   const idToken = await getIdTokenOrNull();
-  if (!idToken) {
-    return {
-      subscribed: false,
-      serverConfigured: true,
-      error: 'Inicia sesión para conectar este celular.',
-    };
-  }
+    if (!idToken) {
+      return {
+        subscribed: false,
+        serverReachable: true,
+        serverConfigured: true,
+        error: 'Inicia sesión para conectar este celular.',
+      };
+    }
 
   try {
     const registration = await navigator.serviceWorker.ready;
@@ -200,15 +216,17 @@ export async function subscribeDeviceToWebPush(): Promise<{
       const errData = (await res.json().catch(() => ({}))) as { error?: string };
       return {
         subscribed: false,
+        serverReachable: true,
         serverConfigured: true,
         error: errData.error || 'No se pudo registrar este dispositivo en el servidor.',
       };
     }
 
-    return { subscribed: true, serverConfigured: true };
+    return { subscribed: true, serverReachable: true, serverConfigured: true };
   } catch (err) {
     return {
       subscribed: false,
+      serverReachable: true,
       serverConfigured: true,
       error:
         err instanceof Error
