@@ -10,6 +10,13 @@ type AndroidNotificationOptions = NotificationOptions & {
   renotify?: boolean;
 };
 
+export type VapidConfigIssue =
+  | 'missing_both'
+  | 'missing_public'
+  | 'missing_private'
+  | 'invalid_details'
+  | null;
+
 export interface PushStatus {
   supported: boolean;
   swSupported: boolean;
@@ -17,6 +24,7 @@ export interface PushStatus {
   permission: NotificationPermission | 'unsupported';
   serverReachable: boolean;
   serverConfigured: boolean;
+  configIssue: VapidConfigIssue;
   subscribed: boolean;
 }
 
@@ -98,18 +106,24 @@ export async function fetchPushServerKey(): Promise<{
   reachable: boolean;
   configured: boolean;
   publicKey: string | null;
+  configIssue: VapidConfigIssue;
 }> {
   try {
     const res = await fetch('/api/push/public-key');
-    if (!res.ok) return { reachable: false, configured: false, publicKey: null };
-    const data = (await res.json()) as { configured?: boolean; publicKey?: string | null };
+    if (!res.ok) return { reachable: false, configured: false, publicKey: null, configIssue: null };
+    const data = (await res.json()) as {
+      configured?: boolean;
+      publicKey?: string | null;
+      configIssue?: VapidConfigIssue;
+    };
     return {
       reachable: true,
       configured: Boolean(data.configured && data.publicKey),
       publicKey: data.publicKey || null,
+      configIssue: data.configIssue ?? null,
     };
   } catch {
-    return { reachable: false, configured: false, publicKey: null };
+    return { reachable: false, configured: false, publicKey: null, configIssue: null };
   }
 }
 
@@ -121,7 +135,7 @@ export async function getPushStatus(): Promise<PushStatus> {
     ? Notification.permission
     : 'unsupported';
 
-  const { reachable, configured } = await fetchPushServerKey();
+  const { reachable, configured, configIssue } = await fetchPushServerKey();
   let subscribed = false;
 
   if (pushSupported && permission === 'granted') {
@@ -146,14 +160,30 @@ export async function getPushStatus(): Promise<PushStatus> {
     permission,
     serverReachable: reachable,
     serverConfigured: configured,
+    configIssue,
     subscribed,
   };
+}
+
+export function formatVapidIssueHint(issue: VapidConfigIssue): string {
+  switch (issue) {
+    case 'missing_public':
+      return 'Falta VAPID_PUBLIC_KEY en Render (ya se detectó la clave privada).';
+    case 'missing_private':
+      return 'Falta VAPID_PRIVATE_KEY en Render (ya se detectó la clave pública).';
+    case 'invalid_details':
+      return 'Render tiene las claves VAPID, pero el formato no coincide (revisa espacios, comillas o el correo en VAPID_SUBJECT).';
+    case 'missing_both':
+    default:
+      return 'Falta agregar VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY en Render.';
+  }
 }
 
 export async function subscribeDeviceToWebPush(): Promise<{
   subscribed: boolean;
   serverReachable: boolean;
   serverConfigured: boolean;
+  configIssue?: VapidConfigIssue;
   error?: string;
 }> {
   if (!isPushManagerSupported()) {
@@ -165,7 +195,7 @@ export async function subscribeDeviceToWebPush(): Promise<{
     };
   }
 
-  const { reachable, configured, publicKey } = await fetchPushServerKey();
+  const { reachable, configured, publicKey, configIssue } = await fetchPushServerKey();
   if (!reachable) {
     return {
       subscribed: false,
@@ -179,6 +209,8 @@ export async function subscribeDeviceToWebPush(): Promise<{
       subscribed: false,
       serverReachable: true,
       serverConfigured: false,
+      configIssue,
+      error: formatVapidIssueHint(configIssue),
     };
   }
 

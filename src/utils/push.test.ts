@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   computeSubscriptionId,
   isAllowedPushEndpoint,
+  normalizeVapidKey,
+  normalizeVapidSubject,
   parsePushState,
   sanitizeNotificationUrl,
   sanitizePushPayload,
@@ -172,5 +174,16 @@ test('parsePushState re-sanitizes endpoints and deep-link URLs loaded from disk'
   assert.equal(restored.jobs.length, 1);
   assert.equal(restored.jobs[0].id, 'job_bad_');
   assert.equal(restored.jobs[0].url, '/?tab=alertas');
+});
+
+test('normalizeVapidKey and normalizeVapidSubject clean accidental quotes, spaces, and bare emails', () => {
+  assert.equal(normalizeVapidKey('  "abc 123\nxyz"  '), 'abc123xyz');
+  assert.equal(normalizeVapidKey("'KEY_VAL'"), 'KEY_VAL');
+  assert.equal(normalizeVapidKey(''), '');
+
+  assert.equal(normalizeVapidSubject('felix@example.com'), 'mailto:felix@example.com');
+  assert.equal(normalizeVapidSubject('"mailto:felix@example.com"'), 'mailto:felix@example.com');
+  assert.equal(normalizeVapidSubject('https://example.com'), 'https://example.com');
+  assert.equal(normalizeVapidSubject(''), 'mailto:contacto@example.com');
 });
 

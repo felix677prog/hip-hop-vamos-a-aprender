@@ -76,6 +76,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
     permission: isNotificationsSupported() ? Notification.permission : 'unsupported',
     serverReachable: true,
     serverConfigured: false,
+    configIssue: null,
     subscribed: false,
   });
 
@@ -144,7 +145,9 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
       } else if (!subResult.serverConfigured) {
         setNotice({
           kind: 'warn',
-          text: 'Avisos locales activados. Para recibirlos con la app cerrada, falta configurar las claves VAPID en Render.',
+          text:
+            subResult.error ||
+            'Avisos locales activados. Para recibirlos con la app cerrada, falta configurar las claves VAPID en Render.',
         });
       } else {
         setNotice({
@@ -227,7 +230,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
             text: !subResult.serverReachable
               ? subResult.error || 'El servidor está despertando o sin conexión. Intenta de nuevo en unos segundos.'
               : !subResult.serverConfigured
-              ? 'Para probar con la app cerrada primero agrega VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY en Render. Mientras tanto puedes usar «Probar ahora».'
+              ? `${subResult.error || 'Falta agregar VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY en Render.'} Mientras tanto puedes usar «Probar ahora».`
               : subResult.error || 'No se pudo suscribir este dispositivo a Web Push.',
           });
           return;
@@ -334,6 +337,12 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
     ? 'Servidor despertando / sin conexión'
     : pushStatus.serverConfigured
     ? 'Listo para conectar'
+    : pushStatus.configIssue === 'invalid_details'
+    ? 'Revisa formato de claves VAPID'
+    : pushStatus.configIssue === 'missing_public'
+    ? 'Falta VAPID_PUBLIC_KEY en Render'
+    : pushStatus.configIssue === 'missing_private'
+    ? 'Falta VAPID_PRIVATE_KEY en Render'
     : 'Pendiente de claves en Render';
 
   return (

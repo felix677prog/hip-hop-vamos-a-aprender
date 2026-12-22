@@ -134,6 +134,40 @@ export function computeSubscriptionId(endpoint: string): string {
   return `sub_${(hash >>> 0).toString(36)}`;
 }
 
+/**
+ * Strips accidental wrapping quotes and internal whitespace from pasted VAPID keys.
+ */
+export function normalizeVapidKey(raw?: string | null): string {
+  if (typeof raw !== 'string') return '';
+  let value = raw.trim();
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    value = value.slice(1, -1).trim();
+  }
+  return value.replace(/\s+/g, '');
+}
+
+/**
+ * Normalizes VAPID_SUBJECT, automatically adding mailto: for bare email addresses.
+ */
+export function normalizeVapidSubject(raw?: string | null): string {
+  const fallback = 'mailto:contacto@example.com';
+  if (typeof raw !== 'string') return fallback;
+  let value = raw.trim();
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    value = value.slice(1, -1).trim();
+  }
+  if (!value) return fallback;
+  if (/^(mailto:|https?:\/\/)/i.test(value)) return value;
+  if (value.includes('@') && !value.includes(' ')) return `mailto:${value}`;
+  return value;
+}
+
 export interface StoredPushSubscription {
   id: string;
   uid: string;

@@ -5,6 +5,8 @@ import * as webpush from 'web-push';
 import type { Express, Request, Response } from 'express';
 import {
   computeSubscriptionId,
+  normalizeVapidKey,
+  normalizeVapidSubject,
   parsePushState,
   sanitizePushPayload,
   sanitizePushSubscription,
@@ -67,24 +69,36 @@ function safeTimingEquals(a: string, b: string): boolean {
 }
 
 export function registerPushRoutes(app: Express) {
-  const vapidPublicKey = (process.env.VAPID_PUBLIC_KEY || '').trim();
-  const vapidPrivateKey = (process.env.VAPID_PRIVATE_KEY || '').trim();
-  const vapidSubject = (process.env.VAPID_SUBJECT || 'mailto:contacto@example.com').trim();
+  const vapidPublicKey = normalizeVapidKey(process.env.VAPID_PUBLIC_KEY);
+  const vapidPrivateKey = normalizeVapidKey(process.env.VAPID_PRIVATE_KEY);
+  const vapidSubject = normalizeVapidSubject(process.env.VAPID_SUBJECT);
   const dispatchSecret = (process.env.PUSH_DISPATCH_SECRET || '').trim();
   const statePath = (process.env.PUSH_STATE_PATH || '').trim();
 
+  type VapidConfigIssue = 'missing_both' | 'missing_public' | 'missing_private' | 'invalid_details' | null;
   let isConfigured = false;
-  if (vapidPublicKey && vapidPrivateKey) {
-    try {
-      webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
-      isConfigured = true;
-    } catch (err) {
-      console.error('Invalid VAPID configuration:', err instanceof Error ? err.message : err);
-    }
-  } else {
+  let configIssue: VapidConfigIssue = null;
+
+  if (!vapidPublicKey && !vapidPrivateKey) {
+    configIssue = 'missing_both';
     console.info(
       '[Web Push] VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY not configured yet. Local tray notifications remain active.'
     );
+  } else if (!vapidPublicKey) {
+    configIssue = 'missing_public';
+    console.error('[Web Push] VAPID_PUBLIC_KEY is missing.');
+  } else if (!vapidPrivateKey) {
+    configIssue = 'missing_private';
+    console.error('[Web Push] VAPID_PRIVATE_KEY is missing.');
+  } else {
+    try {
+      webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+      isConfigured = true;
+      configIssue = null;
+    } catch (err) {
+      configIssue = 'invalid_details';
+      console.error('Invalid VAPID configuration:', err instanceof Error ? err.message : err);
+    }
   }
 
   // Per-user device subscriptions and scheduled reminders
@@ -252,6 +266,9 @@ export function registerPushRoutes(app: Express) {
       configured: isConfigured,
       publicKey: isConfigured ? vapidPublicKey : null,
       persistent: Boolean(statePath),
+      hasPublicKey: Boolean(vapidPublicKey),
+      hasPrivateKey: Boolean(vapidPrivateKey),
+      configIssue,
     });
   });
 
