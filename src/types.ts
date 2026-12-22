@@ -1,5 +1,13 @@
 export type NavTab = 'inicio' | 'tareas' | 'escaner' | 'equipos' | 'alertas' | 'personalizar';
 
+export type AssignmentFilterMode =
+  | 'por_entregar'
+  | 'vencen_pronto'
+  | 'sin_fecha'
+  | 'entregadas'
+  | 'materias'
+  | 'pasadas';
+
 export type MascotMood = 'wave' | 'focus' | 'celebrate' | 'alert';
 
 export interface ClassroomCourse {

@@ -6,6 +6,7 @@ import {
   googleSignIn,
   initAuth,
   logout,
+  reconnectClassroom,
   switchGoogleAccount,
 } from './services/firebase';
 import { ClassroomAuthError, syncClassroomData } from './services/classroom';
@@ -17,13 +18,18 @@ import {
 } from './services/firestoreService';
 import { fetchMascotBrief } from './services/aiService';
 import {
-  classifyUrgency,
+  bucketAssignments,
   computeDueSoonAlerts,
   findNewAssignmentIds,
   formatRelativeDue,
-  isSubmissionDone,
 } from './utils/assignments';
+import {
+  clearClassroomCache,
+  loadClassroomCache,
+  saveClassroomCache,
+} from './utils/classroomCache';
 import type {
+  AssignmentFilterMode,
   ClassroomAnnouncement,
   ClassroomAssignment,
   ClassroomCourse,
@@ -99,9 +105,12 @@ function HipHopStudyApp() {
   const [reminders, setReminders] = useState<CustomReminder[]>([]);
   const [teams, setTeams] = useState<TeamRoom[]>([]);
 
+  const [assignmentFilter, setAssignmentFilter] = useState<AssignmentFilterMode>('por_entregar');
   const [selectedAssignment, setSelectedAssignment] = useState<ClassroomAssignment | null>(null);
   const [scannerAssignment, setScannerAssignment] = useState<ClassroomAssignment | null>(null);
   const [pendingTeamAssignment, setPendingTeamAssignment] = useState<ClassroomAssignment | null>(null);
+  const [lastSyncedAtIso, setLastSyncedAtIso] = useState<string>('');
+  const [needsClassroomReconnect, setNeedsClassroomReconnect] = useState(false);
 
   const [capiBrief, setCapiBrief] = useState('');
   const [capiBriefLoading, setCapiBriefLoading] = useState(false);
@@ -125,6 +134,15 @@ function HipHopStudyApp() {
         setCourses(result.courses);
         setAssignments(result.assignments);
         setAnnouncements(result.announcements);
+        const syncedAt = new Date().toISOString();
+        setLastSyncedAtIso(syncedAt);
+        setNeedsClassroomReconnect(false);
+        saveClassroomCache(signedInUser.uid, {
+          courses: result.courses,
+          assignments: result.assignments,
+          announcements: result.announcements,
+          syncedAtIso: syncedAt,
+        });
 
         if (detectedNew.length > 0) {
           setNewTaskIds(detectedNew);
@@ -139,14 +157,16 @@ function HipHopStudyApp() {
         }
 
         void updateUserSettings(signedInUser.uid, {
-          lastSyncAtIso: new Date().toISOString(),
+          lastSyncAtIso: syncedAt,
         }).catch(() => {});
       } catch (err) {
         if (err instanceof ClassroomAuthError) {
           clearAccessToken();
           setAccessToken(null);
-          setNeedsAuth(true);
-          setAuthNotice(err.message);
+          setNeedsClassroomReconnect(true);
+          setSyncError(
+            'Tu permiso de Google Classroom expiró. Pulsa «Actualizar Classroom» para traer datos frescos sin cerrar sesión.'
+          );
         } else {
           setSyncError(
             err instanceof Error
@@ -161,8 +181,8 @@ function HipHopStudyApp() {
     []
   );
 
-  const loadWorkspaceData = useCallback(
-    async (signedInUser: User, token: string) => {
+  const loadWorkspaceMetadata = useCallback(
+    async (signedInUser: User) => {
       const [profileSettings, loadedReminders] = await Promise.all([
         ensureUserProfile(
           signedInUser.uid,
@@ -183,12 +203,22 @@ function HipHopStudyApp() {
       ]);
       setSettings(profileSettings);
       setReminders(loadedReminders);
+      if (profileSettings.lastSyncAtIso) {
+        setLastSyncedAtIso((prev) => prev || profileSettings.lastSyncAtIso);
+      }
+      await refreshTeams(signedInUser.uid).catch(() => {});
+    },
+    [refreshTeams]
+  );
+
+  const loadWorkspaceData = useCallback(
+    async (signedInUser: User, token: string) => {
       await Promise.allSettled([
-        refreshTeams(signedInUser.uid),
+        loadWorkspaceMetadata(signedInUser),
         runClassroomSync(token, signedInUser),
       ]);
     },
-    [refreshTeams, runClassroomSync]
+    [loadWorkspaceMetadata, runClassroomSync]
   );
 
   useEffect(() => {
@@ -198,6 +228,22 @@ function HipHopStudyApp() {
         setAccessToken(token);
         setNeedsAuth(false);
         setIsCheckingAuth(false);
+
+        if (token) {
+          setNeedsClassroomReconnect(false);
+          void loadWorkspaceData(signedInUser, token);
+        } else {
+          const cached = loadClassroomCache(signedInUser.uid);
+          if (cached) {
+            setCourses(cached.courses);
+            setAssignments(cached.assignments);
+            setAnnouncements(cached.announcements);
+            knownIdsRef.current = cached.assignments.map((a) => a.assignmentKey);
+            setLastSyncedAtIso(cached.syncedAtIso);
+          }
+          setNeedsClassroomReconnect(true);
+          void loadWorkspaceMetadata(signedInUser);
+        }
       },
       () => {
         setUser(null);
@@ -207,7 +253,7 @@ function HipHopStudyApp() {
       }
     );
     return unsubscribe;
-  }, []);
+  }, [loadWorkspaceData, loadWorkspaceMetadata]);
 
   const handleLogin = async () => {
     setIsLoggingIn(true);
@@ -228,12 +274,39 @@ function HipHopStudyApp() {
     }
   };
 
+  const handleSyncOrReconnect = useCallback(async () => {
+    if (!user) return;
+    if (accessToken) {
+      await runClassroomSync(accessToken, user);
+      return;
+    }
+    setIsSyncing(true);
+    setSyncError(null);
+    try {
+      const result = await reconnectClassroom(user.email);
+      setUser(result.user);
+      setAccessToken(result.accessToken);
+      setNeedsClassroomReconnect(false);
+      await runClassroomSync(result.accessToken, result.user);
+    } catch (err) {
+      setIsSyncing(false);
+      setSyncError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo renovar el acceso a Google Classroom. Intenta de nuevo.'
+      );
+    }
+  }, [accessToken, runClassroomSync, user]);
+
   const handleSwitchAccount = async () => {
     setIsSwitchingAccount(true);
     setSyncError(null);
     try {
+      const previousUid = user?.uid;
       const result = await switchGoogleAccount();
-      // Reset previous account's in-memory state cleanly
+      if (previousUid && previousUid !== result.user.uid) {
+        clearClassroomCache(previousUid);
+      }
       knownIdsRef.current = [];
       setCourses([]);
       setAssignments([]);
@@ -246,9 +319,11 @@ function HipHopStudyApp() {
       setPendingTeamAssignment(null);
       setCapiBrief('');
       setCapiBriefError(null);
+      setLastSyncedAtIso('');
 
       setUser(result.user);
       setAccessToken(result.accessToken);
+      setNeedsClassroomReconnect(false);
       setNeedsAuth(false);
       await loadWorkspaceData(result.user, result.accessToken);
     } catch (err) {
@@ -260,7 +335,9 @@ function HipHopStudyApp() {
   };
 
   const handleLogout = async () => {
+    const uidToClear = user?.uid;
     await logout();
+    clearClassroomCache(uidToClear);
     knownIdsRef.current = [];
     setUser(null);
     setAccessToken(null);
@@ -274,6 +351,8 @@ function HipHopStudyApp() {
     setScannerAssignment(null);
     setPendingTeamAssignment(null);
     setCapiBrief('');
+    setLastSyncedAtIso('');
+    setNeedsClassroomReconnect(false);
     setNeedsAuth(true);
   };
 
@@ -308,46 +387,23 @@ function HipHopStudyApp() {
       });
     }
 
-    for (const task of assignments) {
-      if (classifyUrgency(task.dueDateIso, task.submissionState) === 'overdue') {
-        list.push({
-          id: `over_${task.assignmentKey}`,
-          kind: 'overdue',
-          title: `Vencida: ${task.title}`,
-          body: `${task.courseName} · ${formatRelativeDue(task.dueDateIso)}`,
-          courseName: task.courseName,
-          assignmentKey: task.assignmentKey,
-          timestampIso: task.dueDateIso || new Date().toISOString(),
-        });
-      }
-    }
-
     return list;
   }, [assignments, newTaskIds, settings.notifyBeforeHours]);
 
-  const pendingCount = useMemo(
-    () => assignments.filter((a) => !isSubmissionDone(a.submissionState)).length,
-    [assignments]
-  );
+  const assignmentBuckets = useMemo(() => bucketAssignments(assignments), [assignments]);
+  const pendingCount = assignmentBuckets.porEntregar.length;
 
   const handleRefreshBrief = async () => {
     if (!user) return;
     setCapiBriefLoading(true);
     setCapiBriefError(null);
     try {
-      const pending = assignments.filter((a) => !isSubmissionDone(a.submissionState));
-      const overdue = pending.filter((a) => classifyUrgency(a.dueDateIso, a.submissionState) === 'overdue');
-      const urgent = pending
-        .filter((a) => {
-          const u = classifyUrgency(a.dueDateIso, a.submissionState);
-          return u === 'urgent_24h' || u === 'soon_3d';
-        })
-        .map((a) => a.title);
+      const urgent = assignmentBuckets.vencenPronto.map((a) => a.title);
 
       const message = await fetchMascotBrief({
         studentName: user.displayName || 'bro',
-        pendingCount: pending.length,
-        overdueCount: overdue.length,
+        pendingCount: assignmentBuckets.porEntregar.length,
+        overdueCount: 0,
         newCount: newTaskIds.length,
         urgentTitles: urgent,
         mascotName: pet.name,
@@ -393,9 +449,7 @@ function HipHopStudyApp() {
         pendingCount={pendingCount}
         isSyncing={isSyncing}
         isSwitchingAccount={isSwitchingAccount}
-        onSync={() => {
-          if (accessToken) void runClassroomSync(accessToken, user);
-        }}
+        onSync={() => void handleSyncOrReconnect()}
         onSwitchAccount={() => void handleSwitchAccount()}
         onLogout={() => void handleLogout()}
       />
@@ -430,9 +484,7 @@ function HipHopStudyApp() {
             </button>
             <button
               type="button"
-              onClick={() => {
-                if (accessToken) void runClassroomSync(accessToken, user);
-              }}
+              onClick={() => void handleSyncOrReconnect()}
               disabled={isSyncing}
               aria-label="Sincronizar Classroom"
               className="p-2 rounded-lg bg-canvas border border-hairline text-ink disabled:opacity-50"
@@ -462,12 +514,10 @@ function HipHopStudyApp() {
               </span>
               <button
                 type="button"
-                onClick={() => {
-                  if (accessToken) void runClassroomSync(accessToken, user);
-                }}
+                onClick={() => void handleSyncOrReconnect()}
                 className="text-xs font-semibold underline whitespace-nowrap"
               >
-                Reintentar
+                {needsClassroomReconnect ? 'Actualizar Classroom' : 'Reintentar'}
               </button>
             </div>
           )}
@@ -475,6 +525,8 @@ function HipHopStudyApp() {
           {activeTab === 'inicio' && (
             <HomeView
               studentName={user.displayName || 'bro'}
+              userEmail={user.email || ''}
+              userPhoto={user.photoURL || ''}
               courses={courses}
               assignments={assignments}
               announcements={announcements}
@@ -482,15 +534,20 @@ function HipHopStudyApp() {
               capiBrief={capiBrief}
               capiBriefLoading={capiBriefLoading}
               capiBriefError={capiBriefError}
+              needsClassroomReconnect={needsClassroomReconnect}
+              lastSyncedAtIso={lastSyncedAtIso}
               onRefreshBrief={() => void handleRefreshBrief()}
               onOpenAssignment={(task) => {
                 setSelectedAssignment(task);
                 setActiveTab('tareas');
               }}
-              onNavigateTab={(tab) => setActiveTab(tab)}
-              onSync={() => {
-                if (accessToken) void runClassroomSync(accessToken, user);
+              onOpenFilteredTasks={(mode) => {
+                setSelectedAssignment(null);
+                setAssignmentFilter(mode);
+                setActiveTab('tareas');
               }}
+              onNavigateTab={(tab) => setActiveTab(tab)}
+              onReconnectAndSync={() => void handleSyncOrReconnect()}
               isSyncing={isSyncing}
             />
           )}
@@ -501,6 +558,8 @@ function HipHopStudyApp() {
               accessToken={accessToken}
               courses={courses}
               assignments={assignments}
+              filterMode={assignmentFilter}
+              onFilterModeChange={setAssignmentFilter}
               selectedAssignment={selectedAssignment}
               onSelectAssignment={setSelectedAssignment}
               onSendToScanner={(task) => {
@@ -511,6 +570,9 @@ function HipHopStudyApp() {
                 setPendingTeamAssignment(task);
                 setActiveTab('equipos');
               }}
+              needsClassroomReconnect={needsClassroomReconnect}
+              onReconnectClassroom={() => void handleSyncOrReconnect()}
+              isSyncing={isSyncing}
             />
           )}
 
@@ -553,7 +615,9 @@ function HipHopStudyApp() {
             <CustomizeView
               userName={user.displayName || 'Estudiante'}
               userEmail={user.email || ''}
+              userPhoto={user.photoURL || ''}
               onSwitchAccount={() => void handleSwitchAccount()}
+              onLogout={() => void handleLogout()}
               isSwitchingAccount={isSwitchingAccount}
             />
           )}

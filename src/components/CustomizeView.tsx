@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import {
   ImagePlus,
+  LogOut,
   Moon,
   RefreshCw,
   RotateCcw,
   Sun,
   Trash2,
-  UserCheck,
 } from 'lucide-react';
 import type { MascotMood } from '../types';
 import {
@@ -28,14 +28,18 @@ import { PWAInstallButton } from './PWAInstallButton';
 interface CustomizeViewProps {
   userName: string;
   userEmail: string;
+  userPhoto?: string;
   onSwitchAccount: () => void;
+  onLogout?: () => void;
   isSwitchingAccount: boolean;
 }
 
 export const CustomizeView: React.FC<CustomizeViewProps> = ({
   userName,
   userEmail,
+  userPhoto,
   onSwitchAccount,
+  onLogout,
   isSwitchingAccount,
 }) => {
   const { pet, setPet, updatePet, appearance, updateAppearance, toggleTheme } =
@@ -71,14 +75,62 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-bold text-ink tracking-tight">
-            Personalizar estudio
+            Perfil y estilo
           </h1>
           <p className="text-sm text-muted mt-1">
-            Diseña a tu gato asistente, activa modo oscuro o claro, difumina tu fondo de galería e instala la app beta.
+            Tu cuenta, tu gato compañero, tema y fondo de galería en un solo lugar.
           </p>
         </div>
         <PWAInstallButton />
       </div>
+
+      {/* Clean iOS-style Profile Card */}
+      <section className="bg-surface/92 backdrop-blur-md border border-hairline rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-4 min-w-0">
+          {userPhoto ? (
+            <img
+              src={userPhoto}
+              alt={userName}
+              referrerPolicy="no-referrer"
+              className="w-14 h-14 rounded-full object-cover border border-hairline shrink-0"
+            />
+          ) : (
+            <div className="w-14 h-14 rounded-full bg-brand-soft text-brand font-display text-xl font-bold flex items-center justify-center shrink-0">
+              {userName.slice(0, 1).toUpperCase()}
+            </div>
+          )}
+          <div className="min-w-0">
+            <h2 className="font-display text-lg font-bold text-ink truncate">{userName}</h2>
+            <p className="text-xs sm:text-sm text-muted truncate">
+              {userEmail || 'Cuenta de Google conectada'}
+            </p>
+            <p className="text-xs text-done font-medium mt-0.5">
+              Sesión guardada en este dispositivo
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onSwitchAccount}
+            disabled={isSwitchingAccount}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-canvas border border-hairline text-ink text-xs font-semibold rounded-2xl hover:bg-surface active:scale-[0.98] transition-all whitespace-nowrap min-h-[42px] disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isSwitchingAccount ? 'animate-spin' : ''}`} />
+            {isSwitchingAccount ? 'Cambiando...' : 'Cambiar de cuenta'}
+          </button>
+          {onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-canvas border border-hairline text-muted hover:text-danger hover:border-danger/40 text-xs font-semibold rounded-2xl active:scale-[0.98] transition-all whitespace-nowrap min-h-[42px]"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Cerrar sesión
+            </button>
+          )}
+        </div>
+      </section>
 
       {wallpaperNotice && (
         <p className="text-xs font-medium text-brand bg-brand-soft border border-brand/20 rounded-xl px-4 py-2.5">
@@ -405,27 +457,6 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
             )}
           </section>
 
-          {/* Google Account Switching & Beta Install */}
-          <section className="bg-surface/92 backdrop-blur-md border border-hairline rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-brand-soft text-brand flex items-center justify-center shrink-0">
-                <UserCheck className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-ink truncate">{userName}</p>
-                <p className="text-xs text-muted truncate">{userEmail || 'Cuenta de Google conectada'}</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onSwitchAccount}
-              disabled={isSwitchingAccount}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-canvas border border-hairline text-ink text-xs font-semibold rounded-lg hover:bg-surface whitespace-nowrap disabled:opacity-60"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isSwitchingAccount ? 'animate-spin' : ''}`} />
-              {isSwitchingAccount ? 'Cambiando...' : 'Cambiar de cuenta'}
-            </button>
-          </section>
         </div>
       </div>
     </div>

@@ -94,3 +94,37 @@ test('sanitizeFirestoreId and join code helpers keep IDs strictly valid', () => 
   assert.equal(isValidJoinCode('ABC123'), true);
   assert.equal(isValidJoinCode('ab!'), false);
 });
+
+test('bucketAssignments keeps no-date and overdue tasks out of porEntregar', async () => {
+  const { bucketAssignments, summarizeTaskPreview, summarizeCoursesWithCounts } = await import('./assignments');
+  const now = Date.parse('2026-05-10T12:00:00.000Z');
+  const list = [
+    makeAssignment({ id: 'soon', dueDateIso: '2026-05-11T10:00:00.000Z' }),
+    makeAssignment({ id: 'future', dueDateIso: '2026-05-20T12:00:00.000Z' }),
+    makeAssignment({ id: 'nodate', dueDateIso: null }),
+    makeAssignment({ id: 'past', dueDateIso: '2026-05-05T12:00:00.000Z' }),
+    makeAssignment({ id: 'done', dueDateIso: '2026-05-09T12:00:00.000Z', submissionState: 'TURNED_IN' }),
+  ];
+
+  const buckets = bucketAssignments(list, now);
+  assert.deepEqual(buckets.porEntregar.map((a) => a.id), ['soon', 'future']);
+  assert.deepEqual(buckets.vencenPronto.map((a) => a.id), ['soon']);
+  assert.deepEqual(buckets.sinFecha.map((a) => a.id), ['nodate']);
+  assert.deepEqual(buckets.entregadas.map((a) => a.id), ['done']);
+  assert.deepEqual(buckets.pasadas.map((a) => a.id), ['past']);
+
+  assert.equal(summarizeTaskPreview('  Hacer   resumen\ndel tema 2  '), 'Hacer resumen del tema 2');
+  assert.equal(summarizeTaskPreview(''), 'Toca para ver las instrucciones y archivos adjuntos de la tarea.');
+  assert.equal(summarizeTaskPreview('a'.repeat(50), 20).length, 21);
+
+  const courseStats = summarizeCoursesWithCounts(
+    [{ id: 'c1', name: 'Cálculo II', section: 'A' }],
+    list,
+    now
+  );
+  assert.equal(courseStats[0].porEntregarCount, 2);
+  assert.equal(courseStats[0].vencenProntoCount, 1);
+  assert.equal(courseStats[0].sinFechaCount, 1);
+  assert.equal(courseStats[0].entregadasCount, 1);
+  assert.equal(courseStats[0].totalCount, 5);
+});

@@ -174,3 +174,91 @@ export function normalizeJoinCode(raw: string): string {
 export function isValidJoinCode(code: string): boolean {
   return /^[A-Z0-9]{6,10}$/.test(code);
 }
+
+export interface AssignmentBuckets {
+  porEntregar: ClassroomAssignment[];
+  vencenPronto: ClassroomAssignment[];
+  sinFecha: ClassroomAssignment[];
+  entregadas: ClassroomAssignment[];
+  pasadas: ClassroomAssignment[];
+}
+
+/**
+ * Separates Classroom assignments into clean user-friendly buckets:
+ * - porEntregar: pending tasks WITH a future due date (excludes no-date and overdue)
+ * - vencenPronto: pending tasks due within 72 hours (urgent_24h + soon_3d)
+ * - sinFecha: pending tasks with NO due date (kept in their own dedicated section)
+ * - entregadas: submitted or returned tasks
+ * - pasadas: pending tasks whose due date has already passed
+ */
+export function bucketAssignments(
+  assignments: ClassroomAssignment[],
+  nowMs: number = Date.now()
+): AssignmentBuckets {
+  const porEntregar: ClassroomAssignment[] = [];
+  const vencenPronto: ClassroomAssignment[] = [];
+  const sinFecha: ClassroomAssignment[] = [];
+  const entregadas: ClassroomAssignment[] = [];
+  const pasadas: ClassroomAssignment[] = [];
+
+  for (const task of sortAssignmentsByPriority(assignments, nowMs)) {
+    const urgency = classifyUrgency(task.dueDateIso, task.submissionState, nowMs);
+    if (urgency === 'submitted') {
+      entregadas.push(task);
+    } else if (urgency === 'no_date') {
+      sinFecha.push(task);
+    } else if (urgency === 'overdue') {
+      pasadas.push(task);
+    } else {
+      porEntregar.push(task);
+      if (urgency === 'urgent_24h' || urgency === 'soon_3d') {
+        vencenPronto.push(task);
+      }
+    }
+  }
+
+  return { porEntregar, vencenPronto, sinFecha, entregadas, pasadas };
+}
+
+export function summarizeTaskPreview(description: string | undefined | null, maxLen: number = 110): string {
+  const cleaned = (description || '').replace(/\s+/g, ' ').trim();
+  if (!cleaned) {
+    return 'Toca para ver las instrucciones y archivos adjuntos de la tarea.';
+  }
+  if (cleaned.length <= maxLen) return cleaned;
+  return `${cleaned.slice(0, maxLen).trimEnd()}…`;
+}
+
+export interface CourseSummary {
+  courseId: string;
+  courseName: string;
+  section: string;
+  porEntregarCount: number;
+  vencenProntoCount: number;
+  sinFechaCount: number;
+  entregadasCount: number;
+  totalCount: number;
+  alternateLink?: string;
+}
+
+export function summarizeCoursesWithCounts(
+  courses: { id: string; name: string; section?: string; alternateLink?: string }[],
+  assignments: ClassroomAssignment[],
+  nowMs: number = Date.now()
+): CourseSummary[] {
+  return courses.map((course) => {
+    const courseTasks = assignments.filter((a) => a.courseId === course.id);
+    const buckets = bucketAssignments(courseTasks, nowMs);
+    return {
+      courseId: course.id,
+      courseName: course.name,
+      section: course.section || '',
+      porEntregarCount: buckets.porEntregar.length,
+      vencenProntoCount: buckets.vencenPronto.length,
+      sinFechaCount: buckets.sinFecha.length,
+      entregadasCount: buckets.entregadas.length,
+      totalCount: courseTasks.length,
+      alternateLink: course.alternateLink,
+    };
+  });
+}

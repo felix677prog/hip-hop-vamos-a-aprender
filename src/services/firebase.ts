@@ -1,6 +1,8 @@
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
+  setPersistence,
+  browserLocalPersistence,
   signInWithPopup,
   GoogleAuthProvider,
   onAuthStateChanged,
@@ -21,6 +23,9 @@ export const WORKSPACE_SCOPES = [
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+void setPersistence(auth, browserLocalPersistence).catch(() => {
+  // Default persistence remains active
+});
 
 const provider = new GoogleAuthProvider();
 for (const scope of WORKSPACE_SCOPES) {
@@ -33,18 +38,16 @@ let isSigningIn = false;
 let cachedAccessToken: string | null = null;
 
 export const initAuth = (
-  onAuthSuccess?: (user: User, token: string) => void,
+  onAuthSuccess?: (user: User, token: string | null) => void,
   onAuthFailure?: () => void
 ) => {
   return onAuthStateChanged(auth, (user: User | null) => {
     if (user) {
-      if (cachedAccessToken) {
-        onAuthSuccess?.(user, cachedAccessToken);
-      } else if (!isSigningIn) {
-        cachedAccessToken = null;
-        onAuthFailure?.();
-      }
-    } else {
+      // Keep the user inside the app across reloads/reopens using their persisted Firebase session.
+      // If cachedAccessToken is null (cold launch), cached Classroom data renders immediately
+      // and the user can tap "Actualizar Classroom" once when they want fresh Google data.
+      onAuthSuccess?.(user, cachedAccessToken);
+    } else if (!isSigningIn) {
       cachedAccessToken = null;
       onAuthFailure?.();
     }
@@ -79,6 +82,32 @@ export const switchGoogleAccount = async (): Promise<{ user: User; accessToken: 
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
       throw new Error('No se obtuvo acceso para la nueva cuenta de Google.');
+    }
+    cachedAccessToken = credential.accessToken;
+    return { user: result.user, accessToken: cachedAccessToken };
+  } finally {
+    isSigningIn = false;
+  }
+};
+
+/**
+ * Refreshes the in-memory Google Classroom/Drive access token for the currently signed-in user
+ * without signing them out or forcing account selection when possible.
+ */
+export const reconnectClassroom = async (loginHintEmail?: string | null): Promise<{ user: User; accessToken: string }> => {
+  try {
+    isSigningIn = true;
+    const refreshProvider = new GoogleAuthProvider();
+    for (const scope of WORKSPACE_SCOPES) {
+      refreshProvider.addScope(scope);
+    }
+    refreshProvider.setCustomParameters(
+      loginHintEmail ? { login_hint: loginHintEmail } : { prompt: 'select_account' }
+    );
+    const result = await signInWithPopup(auth, refreshProvider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (!credential?.accessToken) {
+      throw new Error('No se pudo renovar el acceso a Google Classroom.');
     }
     cachedAccessToken = credential.accessToken;
     return { user: result.user, accessToken: cachedAccessToken };

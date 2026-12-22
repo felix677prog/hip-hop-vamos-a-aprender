@@ -81,6 +81,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Official-style Google Sign-In button */
 .gsi-material-button {
   -webkit-user-select: none;
