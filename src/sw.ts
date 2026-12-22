@@ -90,7 +90,7 @@ self.addEventListener('push', (event) => {
   const options: AndroidNotificationOptions = {
     body,
     icon: '/pwa-192x192.png',
-    badge: '/pwa-192x192.png',
+    badge: '/badge-paw-96x96.png',
     tag: payload.tag || 'hiphop-alert',
     renotify: true,
     silent: false,
