@@ -1,0 +1,183 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --color-canvas: var(--app-canvas);
+  --color-surface: var(--app-surface);
+  --color-ink: var(--app-ink);
+  --color-muted: var(--app-muted);
+  --color-hairline: var(--app-hairline);
+  --color-brand: var(--app-brand);
+  --color-brand-hover: var(--app-brand-hover);
+  --color-brand-soft: var(--app-brand-soft);
+  --color-alert: var(--app-alert);
+  --color-alert-soft: var(--app-alert-soft);
+  --color-danger: var(--app-danger);
+  --color-danger-soft: var(--app-danger-soft);
+  --color-done: var(--app-done);
+  --color-done-soft: var(--app-done-soft);
+}
+
+:root {
+  --app-canvas: #f7f8fa;
+  --app-surface: #ffffff;
+  --app-ink: #111827;
+  --app-muted: #5b6474;
+  --app-hairline: #e2e6ee;
+  --app-brand: #1d4ed8;
+  --app-brand-hover: #1e40af;
+  --app-brand-soft: #eff6ff;
+  --app-alert: #d97706;
+  --app-alert-soft: #fffbeb;
+  --app-danger: #dc2626;
+  --app-danger-soft: #fef2f2;
+  --app-done: #059669;
+  --app-done-soft: #ecfdf5;
+  color-scheme: light;
+}
+
+.dark {
+  --app-canvas: #0b1120;
+  --app-surface: #131c2e;
+  --app-ink: #f1f5f9;
+  --app-muted: #94a3b8;
+  --app-hairline: #243247;
+  --app-brand: #3b82f6;
+  --app-brand-hover: #2563eb;
+  --app-brand-soft: rgba(59, 130, 246, 0.16);
+  --app-alert: #f59e0b;
+  --app-alert-soft: rgba(245, 158, 11, 0.16);
+  --app-danger: #f87171;
+  --app-danger-soft: rgba(248, 113, 113, 0.16);
+  --app-done: #34d399;
+  --app-done-soft: rgba(52, 211, 153, 0.16);
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Official-style Google Sign-In button */
+.gsi-material-button {
+  -webkit-user-select: none;
+  user-select: none;
+  background-color: #ffffff;
+  background-image: none;
+  border: 1px solid #747775;
+  border-radius: 8px;
+  box-sizing: border-box;
+  color: #1f1f1f;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  height: 46px;
+  letter-spacing: 0.01em;
+  outline: none;
+  padding: 0 20px;
+  position: relative;
+  text-align: center;
+  transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease, box-shadow 180ms ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.dark .gsi-material-button {
+  background-color: #131c2e;
+  border-color: #475569;
+  color: #f1f5f9;
+}
+
+.gsi-material-button:hover:not(:disabled) {
+  background-color: #f8fafc;
+  box-shadow: 0 1px 3px 0 rgba(17, 24, 39, 0.12);
+}
+
+.dark .gsi-material-button:hover:not(:disabled) {
+  background-color: #1e293b;
+}
+
+.gsi-material-button:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+
+.gsi-material-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.gsi-material-button-content-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.gsi-material-button-icon {
+  height: 20px;
+  width: 20px;
+  flex-shrink: 0;
+}
+
+/* Subtle mascot float & tail sway respecting reduced motion */
+@keyframes capi-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes cat-tail-sway {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+}
+
+.animate-capi-float {
+  animation: capi-float 4.2s ease-in-out infinite;
+}
+
+.cat-tail {
+  transform-box: fill-box;
+  transform-origin: bottom left;
+  animation: cat-tail-sway 3.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-capi-float,
+  .cat-tail {
+    animation: none;
+  }
+}

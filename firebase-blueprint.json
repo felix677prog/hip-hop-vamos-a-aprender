@@ -1,0 +1,563 @@
+{
+  "entities": {
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Public student profile visible to teammates (no PII such as email).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "photoUrl", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Owner-only student settings, email, and notification preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "notifyBeforeHours": {
+          "type": "number"
+        },
+        "browserNotifications": {
+          "type": "boolean"
+        },
+        "streakCount": {
+          "type": "number"
+        },
+        "lastSyncAtIso": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "notifyBeforeHours", "browserNotifications", "streakCount", "lastSyncAtIso", "updatedAt"]
+    },
+    "AssignmentBreakdown": {
+      "title": "AssignmentBreakdown",
+      "description": "Owner-only saved AI breakdown and step completion state for a Classroom assignment.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assignmentKey": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "courseName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "tldr": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "formatoEntrega": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "tiempoEstimado": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "rubricaResumen": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "consejosCapi": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "apartados": {
+          "type": "array",
+          "description": "Ordered step-by-step sections (max 20)."
+        },
+        "completedSteps": {
+          "type": "array",
+          "description": "List of completed step IDs (max 40)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "assignmentKey",
+        "courseName",
+        "title",
+        "tldr",
+        "formatoEntrega",
+        "tiempoEstimado",
+        "rubricaResumen",
+        "consejosCapi",
+        "apartados",
+        "completedSteps",
+        "updatedAt"
+      ]
+    },
+    "Reminder": {
+      "title": "Reminder",
+      "description": "Owner-only custom study reminder.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "assignmentId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "courseName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "triggerAtIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 64
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "done": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "title", "assignmentId", "courseName", "triggerAtIso", "note", "done", "createdAt", "updatedAt"]
+    },
+    "TeamRef": {
+      "title": "TeamRef",
+      "description": "Owner-only reference linking a user to a team they joined.",
+      "type": "object",
+      "properties": {
+        "teamId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["teamId", "uid", "joinedAt"]
+    },
+    "TeamCode": {
+      "title": "TeamCode",
+      "description": "Invite code lookup document resolving a 6-character code to a team ID.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 10,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "teamId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teamName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "teamId", "teamName", "ownerId", "createdAt"]
+    },
+    "Team": {
+      "title": "Team",
+      "description": "Collaborative student group room, renameable anytime by members while keeping history.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "joinCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 10,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "linkedCourseName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "linkedAssignmentTitle": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "linkedAssignmentId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "joinCode",
+        "ownerId",
+        "linkedCourseName",
+        "linkedAssignmentTitle",
+        "linkedAssignmentId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Member record stored as a subcollection for scalable RBAC.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "member"]
+        },
+        "joinCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 10,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "photoUrl", "role", "joinCode", "joinedAt"]
+    },
+    "TeamMessage": {
+      "title": "TeamMessage",
+      "description": "Real-time chat message in a team room (human or @capi AI response).",
+      "type": "object",
+      "properties": {
+        "teamId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "authorPhoto": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "isAi": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["teamId", "authorId", "authorName", "authorPhoto", "text", "isAi", "createdAt"]
+    },
+    "TeamSubtask": {
+      "title": "TeamSubtask",
+      "description": "Shared checklist item for coordinating team homework.",
+      "type": "object",
+      "properties": {
+        "teamId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "assigneeName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pendiente", "en_curso", "listo"]
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["teamId", "title", "assigneeName", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TeamPoll": {
+      "title": "TeamPoll",
+      "description": "Quick agreement poll created inside a team room.",
+      "type": "object",
+      "properties": {
+        "teamId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "options": {
+          "type": "array",
+          "description": "2 to 6 short options."
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["teamId", "question", "options", "createdBy", "createdAt"]
+    },
+    "TeamPollVote": {
+      "title": "TeamPollVote",
+      "description": "One vote per team member per poll.",
+      "type": "object",
+      "properties": {
+        "voterId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "voterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "optionIndex": {
+          "type": "number"
+        },
+        "votedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["voterId", "voterName", "optionIndex", "votedAt"]
+    },
+    "TeamNote": {
+      "title": "TeamNote",
+      "description": "Shared team note or reference link.",
+      "type": "object",
+      "properties": {
+        "teamId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "linkUrl": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["teamId", "title", "content", "linkUrl", "createdBy", "authorName", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublic" },
+      "description": "Public student profile without PII."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Owner-only student private profile and notification settings."
+    },
+    "/users/{userId}/breakdowns/{assignmentKey}": {
+      "schema": { "$ref": "#/entities/AssignmentBreakdown" },
+      "description": "Owner-only saved AI breakdowns of Classroom assignments."
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/Reminder" },
+      "description": "Owner-only custom study reminders."
+    },
+    "/users/{userId}/teamRefs/{teamId}": {
+      "schema": { "$ref": "#/entities/TeamRef" },
+      "description": "Owner-only membership index for listing joined teams safely."
+    },
+    "/teamCodes/{code}": {
+      "schema": { "$ref": "#/entities/TeamCode" },
+      "description": "Direct get lookup resolving a 6-character join code to a team."
+    },
+    "/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/Team" },
+      "description": "Team room metadata, renameable by members."
+    },
+    "/teams/{teamId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/TeamMember" },
+      "description": "Team membership subcollection."
+    },
+    "/teams/{teamId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/TeamMessage" },
+      "description": "Team group chat messages."
+    },
+    "/teams/{teamId}/subtasks/{subtaskId}": {
+      "schema": { "$ref": "#/entities/TeamSubtask" },
+      "description": "Team shared subtasks checklist."
+    },
+    "/teams/{teamId}/polls/{pollId}": {
+      "schema": { "$ref": "#/entities/TeamPoll" },
+      "description": "Team quick decision polls."
+    },
+    "/teams/{teamId}/polls/{pollId}/votes/{voterId}": {
+      "schema": { "$ref": "#/entities/TeamPollVote" },
+      "description": "Individual poll votes keyed by voter UID."
+    },
+    "/teams/{teamId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/TeamNote" },
+      "description": "Team shared notes and reference links."
+    }
+  }
+}

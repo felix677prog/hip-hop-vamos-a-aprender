@@ -1,0 +1,6 @@
+{
+  "name": "CapiClass",
+  "description": "Tu compañero de estudio con IA conectado a Google Classroom: recordatorios directos, desglose paso a paso de archivos adjuntos, escáner inteligente a PDF y chats grupales para equipos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
